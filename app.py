@@ -114,11 +114,15 @@ if submit_button and lab_query:
     save_session(lab_query, st.session_state.chat_session.history)
     st.session_state.current_session = lab_query
     st.session_state.lab_generated = True
+    st.session_state.display_history = [{"role": "model", "content": lab_response}]
+    
+    # Force a rerun to update the sidebar with new session
+    st.rerun()
 
-# Display generated lab if it exists
-if st.session_state.generated_lab:
-    st.markdown("### Generated Lab")
-    st.markdown(st.session_state.generated_lab)
+# # Display generated lab if it exists
+# if st.session_state.generated_lab:
+#     st.markdown("### Generated Lab")
+#     st.markdown(st.session_state.generated_lab)
 
 # Display chat history
 for msg in st.session_state.display_history:
