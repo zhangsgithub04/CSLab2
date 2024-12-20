@@ -35,26 +35,42 @@ with st.sidebar:
     
     # New Session button - Resets all session-related states
     if st.button("Start New Session"):
-        st.session_state.chat_session = model.start_chat(history=[])  # Reset chat
-        st.session_state.display_history = []  # Clear message history
-        st.session_state.current_session = None  # Clear session identifier
-        st.session_state.lab_generated = False  # Reset lab generation flag
+        st.session_state.chat_session = model.start_chat(history=[])
+        st.session_state.display_history = []
+        st.session_state.current_session = None
+        st.session_state.lab_generated = False
+        st.session_state.generated_lab = None
         if 'lab_query' in st.session_state:
-            del st.session_state.lab_query  # Clear previous query
-        st.rerun()  # Refresh the page
+            del st.session_state.lab_query
+        st.rerun()
 
-    # History section - Displays and loads saved sessions
-    st.subheader("History")
-    saved_sessions = get_saved_sessions()
+    # Create tabs for View and Delete modes
+    view_tab, delete_tab = st.tabs(["View History", "Delete History"])
     
-    # Create buttons for each saved session
-    for session in saved_sessions:
-        if st.sidebar.button(session):
-            new_chat, history = load_session(session, model)
-            st.session_state.chat_session = new_chat
-            st.session_state.display_history = history
-            st.session_state.current_session = session
-            st.rerun()
+    saved_sessions = get_saved_sessions()
+
+    # View History Tab
+    with view_tab:
+        st.subheader("History")
+        for session in saved_sessions:
+            if st.button(session, key=f"view_{session}"):
+                new_chat, history = load_session(session, model)
+                st.session_state.chat_session = new_chat
+                st.session_state.display_history = history
+                st.session_state.current_session = session
+                st.rerun()
+
+    # Delete History Tab
+    with delete_tab:
+        st.subheader("Select Sessions to Delete")
+        for session in saved_sessions:
+            col1, col2 = st.columns([4, 1])
+            with col1:
+                st.text(session)
+            with col2:
+                if st.button("❌", key=f"delete_{session}"):
+                    delete_session(session)
+                    st.rerun()
 
 # Initialize display history for chat messages if not present
 if "display_history" not in st.session_state:
@@ -64,38 +80,50 @@ if "display_history" not in st.session_state:
 if "lab_generated" not in st.session_state:
     st.session_state.lab_generated = False
 
-# Dropdown for selecting Linux distribution
-linux_distros = ["Debian", "Arch", "Kali", "Ubuntu", "Fedora", "CentOS"]
-selected_distro = st.selectbox("Select a Linux Distibution", linux_distros)
+# Add this with the other session state initializations (around line 64)
+if "generated_lab" not in st.session_state:
+    st.session_state.generated_lab = None
 
-# Input field for lab generation query
-lab_query = st.text_input("Generate Lab Query: ")
+# Create form for lab generation
+with st.form(key='lab_generation_form'):
+    st.subheader("Lab Configuration")
+    
+    # Linux distribution selection
+    linux_distros = ["Debian", "Arch", "Kali", "Ubuntu", "Fedora", "CentOS"]
+    selected_distro = st.selectbox("Select a Linux Distribution", linux_distros)
+    
+    # Lab query input
+    lab_query = st.text_input("Generate Lab Query")
+    
+    # Submit button
+    submit_button = st.form_submit_button("Generate Lab")
 
-# Display chat history using Streamlit's chat message components
+# Handle form submission
+if submit_button and lab_query:
+    # Create prompt for lab generation
+    prompt = f"Please create a linux lab manual for {selected_distro} with respect to {lab_query} using detailed commands, options, and explanations step by step."
+    
+    # Get response from Gemini AI
+    lab_response = fetch_gemini_response(prompt)
+    
+    # Store the generated lab in session state
+    st.session_state.generated_lab = lab_response
+    
+    # Update chat history and save session
+    st.session_state.chat_session.history.append({"role": "model", "content": lab_response})
+    save_session(lab_query, st.session_state.chat_session.history)
+    st.session_state.current_session = lab_query
+    st.session_state.lab_generated = True
+
+# Display generated lab if it exists
+if st.session_state.generated_lab:
+    st.markdown("### Generated Lab")
+    st.markdown(st.session_state.generated_lab)
+
+# Display chat history
 for msg in st.session_state.display_history:
     with st.chat_message(map_role(msg["role"])):
         st.markdown(msg["content"])
-
-# Lab generation logic - Only shows if lab hasn't been generated yet
-if not st.session_state.lab_generated:
-    if st.button("Generate Lab"):
-        if lab_query:
-            # Create prompt for lab generation
-            prompt = f"Please create a linux lab manual for {selected_distro} with respect to {lab_query} using detailed commands, options, and explainations step by step. "
-
-            # Get response from Gemini AI
-            lab_response = fetch_gemini_response(prompt)
-
-            # Display generated lab
-            st.markdown("### Generated Lab")
-            st.markdown(lab_response)
-
-            # Update chat history and save session
-            st.session_state.chat_session.history.append({"role": "model", "content": lab_response })
-            save_session(lab_query, st.session_state.chat_session.history)
-            st.session_state.current_session = lab_query
-            st.session_state.lab_generated = True
-            st.rerun()
 
 # Chat interface for follow-up questions
 user_input = st.chat_input("Ask about the lab...")

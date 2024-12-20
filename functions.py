@@ -40,3 +40,10 @@ def get_saved_sessions():
         return []
     sessions = [f.replace('.json', '') for f in os.listdir('saved_sessions') if f.endswith('.json')]
     return sessions
+
+def delete_session(session_name):
+    filename = f"saved_sessions/{session_name}.json"
+    if os.path.exists(filename):
+        os.remove(filename)
+        return True
+    return False
