@@ -9,7 +9,7 @@ load_dotenv()
 
 # Configure Streamlit page settings
 st.set_page_config(
-    page_title="Chat with Gemini-Pro!",
+    page_title="Linux Lab Generator",
     page_icon=":robot_face:",  # Favicon emoji
     layout="wide",  # Page layout option
 )
@@ -25,21 +25,44 @@ if "chat_session" not in st.session_state:
     st.session_state.chat_session = model.start_chat(history=[])
 
 # Display the chatbot's title on the page
-st.title("🤖 Chat with Gemini-Pro")
+st.title("🤖 Linux Lab Generator")
+
+
+linux_distros = ["Debian", "Arch", "Kali", "Ubuntu", "Fedora", "CentOS"]
+selected_distro = st.selectbox("Select a Linux Distibution", linux_distros)
+
+lab_query = st.text_input("Generate Lab Query: ")
 
 # Display the chat history
 for msg in st.session_state.chat_session.history:
     with st.chat_message(map_role(msg["role"])):
         st.markdown(msg["content"])
 
-# Input field for user's message
-user_input = st.chat_input("Ask Gemini-Pro...")
+
+if st.button("Generate Lab"):
+    if lab_query:
+        prompt = f"Please create a linux lab manual for {selected_distro} with respect to {lab_query} using detailed commands, options, and explainations step by step. "
+
+        lab_response = fetch_gemini_response(prompt)
+
+
+        st.markdown("### Generated Lab")
+        st.markdown(lab_response)
+
+        st.session_state.chat_session.history.append({"role": "model", "content": lab_response })
+
+
+for msg in st.session_state.chat_session.history:
+    with st.chat_message(map_role(msg["role"])):
+        st.markdown(msg["content"])
+
+user_input = st.chat_input("Ask about the lab...")
+
 if user_input:
-    # Add user's message to chat and display it
     st.chat_message("user").markdown(user_input)
 
-    # Send user's message to Gemini and get the response
     gemini_response = fetch_gemini_response(user_input)
+
 
     # Display Gemini's response
     with st.chat_message("assistant"):
@@ -48,3 +71,8 @@ if user_input:
     # Add user and assistant messages to the chat history
     st.session_state.chat_session.history.append({"role": "user", "content": user_input})
     st.session_state.chat_session.history.append({"role": "model", "content": gemini_response})
+
+
+
+
+
