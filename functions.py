@@ -1,7 +1,17 @@
 import streamlit as st
-import json
+from pymongo import MongoClient
 import os
-from datetime import datetime
+from dotenv import load_dotenv
+
+# MongoDB Connection Configuration
+MONGODB_URI = "mongodb+srv://dbAdmin:admin1@cluster0.iwwoeb1.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0"
+
+# Load environment variables
+load_dotenv()
+
+def get_database():
+    client = MongoClient(MONGODB_URI)
+    return client['linux_lab_db']
 
 # Function to translate roles between Gemini and Streamlit terminology
 def map_role(role):
@@ -17,33 +27,38 @@ def fetch_gemini_response(user_query):
     return response.parts[0].text
 
 def save_session(session_name, chat_history):
-    if not os.path.exists('saved_sessions'):
-        os.makedirs('saved_sessions')
+    db = get_database()
+    sessions_collection = db['sessions']
     
-    filename = f"saved_sessions/{session_name}.json"
-    with open(filename, 'w') as f:
-        json.dump(chat_history, f)
+    # Update if exists, insert if not
+    sessions_collection.update_one(
+        {"session_name": session_name},
+        {"$set": {
+            "session_name": session_name,
+            "chat_history": chat_history
+        }},
+        upsert=True
+    )
 
 def load_session(session_name, model):
-    filename = f"saved_sessions/{session_name}.json"
-    if os.path.exists(filename):
-        with open(filename, 'r') as f:
-            history = json.load(f)
-            # Create a new chat session with the model
-            chat = model.start_chat(history=[])
-            # Manually set the history for display purposes
-            return chat, history
-    return model.start_chat(history=[]), []
+    db = get_database()
+    sessions_collection = db['sessions']
+    
+    session = sessions_collection.find_one({"session_name": session_name})
+    history = session['chat_history'] if session else []
+    chat = model.start_chat(history=[])
+    return chat, history
 
 def get_saved_sessions():
-    if not os.path.exists('saved_sessions'):
-        return []
-    sessions = [f.replace('.json', '') for f in os.listdir('saved_sessions') if f.endswith('.json')]
-    return sessions
+    db = get_database()
+    sessions_collection = db['sessions']
+    
+    sessions = sessions_collection.find({}, {"session_name": 1})
+    return [session['session_name'] for session in sessions]
 
 def delete_session(session_name):
-    filename = f"saved_sessions/{session_name}.json"
-    if os.path.exists(filename):
-        os.remove(filename)
-        return True
-    return False
+    db = get_database()
+    sessions_collection = db['sessions']
+    
+    result = sessions_collection.delete_one({"session_name": session_name})
+    return result.deleted_count > 0

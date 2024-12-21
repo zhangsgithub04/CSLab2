@@ -2,7 +2,7 @@ import os
 import streamlit as st
 from dotenv import load_dotenv
 import google.generativeai as gpt
-from functions import*
+from functions import *
 
 # Load environment variables from .env file for secure API key storage
 load_dotenv()
@@ -25,6 +25,7 @@ model = gpt.GenerativeModel('gemini-pro')
 # This maintains conversation context between interactions
 if "chat_session" not in st.session_state:
     st.session_state.chat_session = model.start_chat(history=[])
+
 
 # Main application title display
 st.title("🤖 Linux Lab Generator")
