@@ -4,10 +4,10 @@ import os
 from dotenv import load_dotenv
 import datetime
 
-# MongoDB Connection Configuration
+
 MONGODB_URI = "mongodb+srv://dbAdmin:admin1@cluster0.iwwoeb1.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0"
 
-# Load environment variables
+
 load_dotenv()
 
 def get_database():
@@ -21,51 +21,93 @@ def map_role(role):
         return role
 
 def fetch_gemini_response(user_query):
-    response = st.session_state.chat_session.model.generate_content(user_query)
-    print(f"Gemini's Response: {response}")
-    return response.parts[0].text
+    try:
+        response = st.session_state.chat_session.send_message(user_query)
+        return response.text
+    except Exception as e:
+        st.error(f"Error generating response: {e}")
+        return "I apologize, but I encountered an error generating a response. Please try again."
 
 def save_session(session_name, chat_history):
+    """
+    Saves the chat session to MongoDB with proper formatting.
+    The chat_history parameter can be either:
+    1. A list of Content objects (from Gemini's chat session)
+    2. A list of dictionaries (from our display history)
+    """
     db = get_database()
     sessions_collection = db['sessions']
     
+    # Format the history based on its type
+    formatted_history = []
+    
+    # Check if we're dealing with display_history (list of dicts) or chat session history (list of Content objects)
+    if chat_history and isinstance(chat_history[0], dict):
+        # If it's already in our display history format, use it directly
+        formatted_history = chat_history
+    else:
+        # If it's from Gemini's chat session, we need to format it
+        for message in chat_history:
+            # Get the role
+            role = message.role
+            # Get the content
+            content = message.parts[0].text
+            
+            formatted_history.append({
+                "role": role,
+                "content": content
+            })
+    
     try:
-        # Update or insert the session
         sessions_collection.update_one(
             {"session_name": session_name},
             {
                 "$set": {
                     "session_name": session_name,
-                    "chat_history": chat_history,
+                    "chat_history": formatted_history,
                     "last_modified": datetime.datetime.utcnow()
                 }
             },
             upsert=True
         )
-        st.rerun()
+        return True
     except Exception as e:
         st.error(f"An error occurred while saving the session: {e}")
+        return False
 
 def load_session(session_name, model):
     db = get_database()
     sessions_collection = db['sessions']
     session = sessions_collection.find_one({"session_name": session_name})
-    history = session['chat_history'] if session else []
+    
+    if not session:
+        return model.start_chat(history=[]), []
 
-    # Transform history to the expected format
-    formatted_history = []
-    for entry in history:
-        formatted_history.append({
-            'parts': [{'text': entry['content']}]
-        })
-
-    chat = model.start_chat(history=formatted_history)
-    return chat, history
+    # Create a list of properly formatted messages for Gemini
+    gemini_messages = []
+    for message in session['chat_history']:
+        # Format each message as Gemini expects
+        if message['role'] == 'user':
+            gemini_messages.append({
+                'role': 'user',
+                'parts': [{'text': message['content']}]
+            })
+        else:
+            gemini_messages.append({
+                'role': 'model',
+                'parts': [{'text': message['content']}]
+            })
+    
+    # Start a new chat with the formatted history
+    chat = model.start_chat(history=gemini_messages)
+    
+    # Return both the chat object and the display history
+    return chat, session['chat_history']
 
 def get_saved_sessions():
     db = get_database()
     sessions_collection = db['sessions']
-    sessions = sessions_collection.find({}, {"session_name": 1, "last_modified": 1}).sort("last_modified", -1)
+    sessions = sessions_collection.find({}, {"session_name": 1, "last_modified": 1}).sort("last_modified", -1) #sort history by last modified
     return [session['session_name'] for session in sessions]
 
 def delete_session(session_name):
@@ -128,12 +170,16 @@ def create_lab_generation_form():
         if submit_button and lab_query:
             prompt = f"Please create a linux lab manual for {selected_distro} with respect to {lab_query} using detailed commands, options, and explanations step by step."
             lab_response = fetch_gemini_response(prompt)
+            
+            # Store in display history
             st.session_state.generated_lab = lab_response
-            st.session_state.chat_session.history.append({"role": "model", "content": lab_response})
-            save_session(lab_query, st.session_state.chat_session.history)
-            st.session_state.current_session = lab_query
             st.session_state.lab_generated = True
             st.session_state.display_history = [{"role": "model", "content": lab_response}]
+            
+            # Save the session using display history
+            save_session(lab_query, st.session_state.display_history)
+            st.session_state.current_session = lab_query
+            
             st.rerun()
 
 def display_chat_history():
@@ -144,11 +190,25 @@ def display_chat_history():
 def handle_user_input():
     user_input = st.chat_input("Ask about the lab...")
     if user_input:
+        # Display user message
         st.chat_message("user").markdown(user_input)
-        gemini_response = fetch_gemini_response(user_input)
-        with st.chat_message("assistant"):
-            st.markdown(gemini_response)
-        st.session_state.display_history.append({"role": "user", "content": user_input})
-        st.session_state.display_history.append({"role": "model", "content": gemini_response})
-        if hasattr(st.session_state, 'current_session') and st.session_state.current_session:
-            save_session(st.session_state.current_session, st.session_state.display_history)
+        
+        try:
+            # Use send_message to maintain conversation context
+            response = st.session_state.chat_session.send_message(user_input)
+            response_text = response.text
+            
+            # Display assistant response
+            with st.chat_message("assistant"):
+                st.markdown(response_text)
+            
+            # Update display history
+            st.session_state.display_history.append({"role": "user", "content": user_input})
+            st.session_state.display_history.append({"role": "model", "content": response_text})
+            
+            # Save the updated session
+            if hasattr(st.session_state, 'current_session') and st.session_state.current_session:
+                save_session(st.session_state.current_session, st.session_state.display_history)
+                
+        except Exception as e:
+            st.error(f"Error processing your message: {e}")
