@@ -38,19 +38,17 @@ def save_session(session_name, chat_history):
     db = get_database()
     sessions_collection = db['sessions']
     
+    # Get the current user's username
+    username = st.session_state.get('username', 'guest')  # Default to 'guest' if not logged in
+    
     # Format the history based on its type
     formatted_history = []
     
-    # Check if we're dealing with display_history (list of dicts) or chat session history (list of Content objects)
     if chat_history and isinstance(chat_history[0], dict):
-        # If it's already in our display history format, use it directly
         formatted_history = chat_history
     else:
-        # If it's from Gemini's chat session, we need to format it
         for message in chat_history:
-            # Get the role
             role = message.role
-            # Get the content
             content = message.parts[0].text
             
             formatted_history.append({
@@ -60,12 +58,13 @@ def save_session(session_name, chat_history):
     
     try:
         sessions_collection.update_one(
-            {"session_name": session_name},
+            {"session_name": session_name, "username": username},  # Include username in the query
             {
                 "$set": {
                     "session_name": session_name,
                     "chat_history": formatted_history,
-                    "last_modified": datetime.datetime.utcnow()
+                    "last_modified": datetime.datetime.utcnow(),
+                    "username": username  # Save the username with the session
                 }
             },
             upsert=True
@@ -78,15 +77,17 @@ def save_session(session_name, chat_history):
 def load_session(session_name, model):
     db = get_database()
     sessions_collection = db['sessions']
-    session = sessions_collection.find_one({"session_name": session_name})
+    
+    # Get the current user's username
+    username = st.session_state.get('username', 'guest')  # Default to 'guest' if not logged in
+    
+    session = sessions_collection.find_one({"session_name": session_name, "username": username})  # Include username in the query
     
     if not session:
         return model.start_chat(history=[]), []
-
-    # Create a list of properly formatted messages for Gemini
+    
     gemini_messages = []
     for message in session['chat_history']:
-        # Format each message as Gemini expects
         if message['role'] == 'user':
             gemini_messages.append({
                 'role': 'user',
@@ -98,16 +99,17 @@ def load_session(session_name, model):
                 'parts': [{'text': message['content']}]
             })
     
-    # Start a new chat with the formatted history
     chat = model.start_chat(history=gemini_messages)
-    
-    # Return both the chat object and the display history
     return chat, session['chat_history']
 
 def get_saved_sessions():
     db = get_database()
     sessions_collection = db['sessions']
-    sessions = sessions_collection.find({}, {"session_name": 1, "last_modified": 1}).sort("last_modified", -1) #sort history by last modified
+    
+    # Get the current user's username
+    username = st.session_state.get('username', 'guest')  # Default to 'guest' if not logged in
+    
+    sessions = sessions_collection.find({"username": username}, {"session_name": 1, "last_modified": 1}).sort("last_modified", -1)
     return [session['session_name'] for session in sessions]
 
 def delete_session(session_name):
