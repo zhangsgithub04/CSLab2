@@ -23,7 +23,7 @@ gpt.configure(api_key=API_KEY)
 model = gpt.GenerativeModel('gemini-pro')
 
 def main():
-    authenticator()
+    authenticator(model)
     
     # Check if the user is logged in
     if 'username' not in st.session_state:

@@ -122,16 +122,19 @@ def initialize_chat_session(model):
     if "chat_session" not in st.session_state:
         st.session_state.chat_session = model.start_chat(history=[])
 
+def reset(model):
+    st.session_state.chat_session = model.start_chat(history=[])
+    st.session_state.display_history = []
+    st.session_state.current_session = None
+    st.session_state.lab_generated = False
+    st.session_state.generated_lab = None
+    if 'lab_query' in st.session_state:
+        del st.session_state.lab_query
+    st.rerun()
+
 def manage_sessions(model):
     if st.button("Start New Session"):
-        st.session_state.chat_session = model.start_chat(history=[])
-        st.session_state.display_history = []
-        st.session_state.current_session = None
-        st.session_state.lab_generated = False
-        st.session_state.generated_lab = None
-        if 'lab_query' in st.session_state:
-            del st.session_state.lab_query
-        st.rerun()
+        reset(model)
 
     view_tab, delete_tab = st.tabs(["View History", "Delete History"])
     saved_sessions = get_saved_sessions()

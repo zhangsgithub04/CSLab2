@@ -1,7 +1,7 @@
 import streamlit as st
 from pymongo import MongoClient
 from dotenv import load_dotenv
-import os
+from functions import reset
 
 load_dotenv()
 
@@ -39,7 +39,7 @@ def logout_user():
         del st.session_state['username']
         st.success("Logged out successfully!")
 
-def authenticator():
+def authenticator(model):
     if 'username' in st.session_state:
         st.sidebar.subheader(f"Welcome, {st.session_state['username']}")
         if st.sidebar.button("Logout"):
@@ -57,11 +57,10 @@ def authenticator():
                 if submit_button:
                     if login_user(username, password):
                         st.session_state['login_successful'] = True
+                        reset(model)
                         st.rerun()
                     else:
                         st.session_state['login_successful'] = False
-                
-
 
         with tab2:
             with st.form(key='register_form'):
