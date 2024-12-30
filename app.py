@@ -24,27 +24,33 @@ model = gpt.GenerativeModel('gemini-pro')
 
 def main():
     authenticator()
-# Initialize or retrieve existing chat session from Streamlit's session state
+    
+    # Check if the user is logged in
+    if 'username' not in st.session_state:
+        st.warning("Please log in to access the Linux Lab Generator.")
+        return  # Exit the main function if not logged in
+
+    # Initialize or retrieve existing chat session from Streamlit's session state
     initialize_chat_session(model)
 
-# Main application title display
+    # Main application title display
     st.title("🤖 Linux Lab Generator")
 
-# Sidebar implementation for session management
+    # Sidebar implementation for session management
     with st.sidebar:
         st.title("Lab Sessions")
         manage_sessions(model)
 
-# Initialize display history for chat messages if not present
+    # Initialize display history for chat messages if not present
     initialize_display_history()
 
-# Create form for lab generation
+    # Create form for lab generation
     create_lab_generation_form()
 
-# Display chat history
+    # Display chat history
     display_chat_history()
 
-# Chat interface for follow-up questions
+    # Chat interface for follow-up questions
     handle_user_input()
 
 

@@ -44,18 +44,29 @@ def authenticator():
         st.sidebar.subheader(f"Welcome, {st.session_state['username']}")
         if st.sidebar.button("Logout"):
             logout_user()
+            st.rerun()
     else:
         st.sidebar.subheader("Login / Register")
         tab1, tab2 = st.tabs(["Login", "Register"])
 
         with tab1:
-            username = st.text_input("Username")
-            password = st.text_input("Password", type='password')
-            if st.button("Login"):
-                login_user(username, password)
+            with st.form(key='login_form'):
+                username = st.text_input("Username")
+                password = st.text_input("Password", type='password')
+                submit_button = st.form_submit_button("Login")
+                if submit_button:
+                    if login_user(username, password):
+                        st.session_state['login_successful'] = True
+                        st.rerun()
+                    else:
+                        st.session_state['login_successful'] = False
+                
+
 
         with tab2:
-            new_username = st.text_input("New Username")
-            new_password = st.text_input("New Password", type='password')
-            if st.button("Register"):
-                register_user(new_username, new_password)
+            with st.form(key='register_form'):
+                new_username = st.text_input("New Username")
+                new_password = st.text_input("New Password", type='password')
+                register_button = st.form_submit_button("Register")
+                if register_button:
+                    register_user(new_username, new_password)
