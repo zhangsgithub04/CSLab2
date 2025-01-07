@@ -147,6 +147,7 @@ def manage_sessions(model):
                 st.session_state.chat_session = new_chat
                 st.session_state.display_history = history
                 st.session_state.current_session = session
+                st.session_state.lab_generated = True
                 st.rerun()
 
     with delete_tab:
@@ -163,29 +164,33 @@ def manage_sessions(model):
 def initialize_display_history():
     if "display_history" not in st.session_state:
         st.session_state.display_history = []
+    if "selected_distro" not in st.session_state:  # Initialize selected_distro
+        st.session_state.selected_distro = None  # or set a default value if needed
 
 def create_lab_generation_form():
-    with st.form(key='lab_generation_form'):
-        st.subheader("Lab Configuration")
-        linux_distros = ["Debian", "Arch", "Kali", "Ubuntu", "Fedora", "CentOS"]
-        selected_distro = st.selectbox("Select a Linux Distribution", linux_distros)
-        lab_query = st.text_input("Generate Lab Query")
-        submit_button = st.form_submit_button("Generate Lab")
+    if not st.session_state.get('lab_generated', False):  # Check if lab has not been generated
+        with st.form(key='lab_generation_form'):
+            st.subheader("Lab Configuration")
+            linux_distros = ["Debian", "Arch", "Kali", "Ubuntu", "Fedora", "CentOS"]
+            selected_distro = st.selectbox("Select a Linux Distribution", linux_distros)
+            lab_query = st.text_input("Generate Lab Query")
+            submit_button = st.form_submit_button("Generate Lab")
 
-        if submit_button and lab_query:
-            prompt = f"Please create a linux lab manual for {selected_distro} with respect to {lab_query} using detailed commands, options, and explanations step by step."
-            lab_response = fetch_gemini_response(prompt)
-            
-            # Store in display history
-            st.session_state.generated_lab = lab_response
-            st.session_state.lab_generated = True
-            st.session_state.display_history = [{"role": "model", "content": lab_response}]
-            
-            # Save the session using display history
-            save_session(lab_query, st.session_state.display_history)
-            st.session_state.current_session = lab_query
-            
-            st.rerun()
+            if submit_button and lab_query:
+                prompt = f"Please create a linux lab manual for {selected_distro} with respect to {lab_query} using detailed commands, options, and explanations step by step."
+                lab_response = fetch_gemini_response(prompt)
+                
+                # Store in display history
+                st.session_state.generated_lab = lab_response
+                st.session_state.lab_generated = True
+                st.session_state.selected_distro = selected_distro  # Store the selected distro
+                st.session_state.display_history = [{"role": "model", "content": lab_response}]
+                
+                # Save the session using display history
+                save_session(lab_query, st.session_state.display_history)
+                st.session_state.current_session = lab_query
+                
+                st.rerun()
 
 def display_chat_history():
     for msg in st.session_state.display_history:
@@ -217,3 +222,11 @@ def handle_user_input():
                 
         except Exception as e:
             st.error(f"Error processing your message: {e}")
+
+def display_generated_lab_info():
+    if st.session_state.get('lab_generated', False):
+        with st.expander("Generated Lab Information", expanded=True):  # Create a box/container for separation
+            st.markdown("**Lab Query:**")
+            st.markdown(f"{st.session_state.current_session}")
+            st.markdown("**Selected Linux Distribution:**")
+            st.markdown(f"{st.session_state.selected_distro}")

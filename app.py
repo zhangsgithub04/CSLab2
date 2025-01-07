@@ -47,6 +47,9 @@ def main():
     # Create form for lab generation
     create_lab_generation_form()
 
+    # Display generated lab information if available
+    display_generated_lab_info()
+
     # Display chat history
     display_chat_history()
 
