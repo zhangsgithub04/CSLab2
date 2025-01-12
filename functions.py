@@ -3,6 +3,7 @@ from pymongo import MongoClient
 import os
 from dotenv import load_dotenv
 import datetime
+import pandas as pd
 
 
 MONGODB_URI = "mongodb+srv://dbAdmin:admin1@cluster0.iwwoeb1.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0"
@@ -230,3 +231,39 @@ def display_generated_lab_info():
             st.markdown(f"{st.session_state.current_session}")
             st.markdown("**Selected Linux Distribution:**")
             st.markdown(f"{st.session_state.selected_distro}")
+            
+            if st.button("Share Lab"):
+                share_lab(st.session_state.current_session, st.session_state.generated_lab)
+... 
+
+def display_public_labs():
+    db = get_database()
+    public_labs_collection = db['public_labs']
+    
+    # Retrieve all entries from the public_labs collection
+    public_labs = list(public_labs_collection.find())
+    
+    # Convert the entries to a DataFrame
+    if public_labs:
+        df = pd.DataFrame(public_labs)
+        st.dataframe(df)  # Display the DataFrame in Streamlit
+    else:
+        st.warning("No public labs available.")
+
+def share_lab(lab_query, lab_response):
+    db = get_database()
+    public_labs_collection = db['public_labs']
+    
+    # Create a document for the public lab
+    public_lab = {
+        "lab_query": lab_query,
+        "lab_response": lab_response,
+        "shared_by": st.session_state.get('username', 'guest'),  # Store the username of the sharer
+        "timestamp": datetime.datetime.utcnow()
+    }
+    
+    try:
+        public_labs_collection.insert_one(public_lab)
+        st.success("Lab shared successfully!")
+    except Exception as e:
+        st.error(f"Error sharing lab: {e}")        
