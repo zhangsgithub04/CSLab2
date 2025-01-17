@@ -58,19 +58,14 @@ def main():
         st.title("Lab Sessions")
         manage_sessions(model)
     # Create tabs for different functionalities
-    tab1, tab2 = st.tabs(["Lab Generator", "Public Labs"])
 
-    with tab1:
-        # Existing lab generation and chat features
-        initialize_display_history()
-        create_lab_generation_form()
-        display_generated_lab_info()
-        display_chat_history()
-        handle_user_input()
+    initialize_display_history()
+    create_lab_generation_form()
+    display_generated_lab_info()
+    display_chat_history()
+    handle_user_input()
 
-    with tab2:
-        # Display public labs
-        display_public_labs()
+    
 
 if __name__ == "__main__":
     main()

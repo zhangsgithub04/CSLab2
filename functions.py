@@ -137,6 +137,7 @@ def reset(model):
     st.session_state.current_session = None
     st.session_state.lab_generated = False
     st.session_state.generated_lab = None
+    st.session_state.is_public = False
     if 'lab_query' in st.session_state:
         del st.session_state.lab_query
     st.rerun()
@@ -177,10 +178,7 @@ def manage_sessions(model):
         for index, lab_query in enumerate(public_labs):
             if isinstance(lab_query, str) and lab_query:
                 if st.button(lab_query, key=f"view_{lab_query}_{index}"):
-                    new_chat, history = load_session(lab_query, model)
-                    st.session_state.chat_session = new_chat
-                    st.session_state.display_history = history
-                    st.session_state.current_session = lab_query
+                    load_public_session(lab_query)  # Load the public lab session
                     st.session_state.lab_generated = True
                     st.session_state.is_public_lab = True
                     st.rerun()
@@ -218,6 +216,9 @@ def create_lab_generation_form():
                 st.session_state.current_session = lab_query
                 
                 st.rerun()
+
+            # Add Share Lab button
+            
 
 def display_chat_history():
     for msg in st.session_state.display_history:
@@ -267,7 +268,9 @@ def share_lab(lab_query, selected_distro, lab_response):
             "shared_at": datetime.datetime.utcnow(),
             "shared_by": username  # Store the username of the sharer
         })
+        
         st.success("Lab shared successfully!")
+        st.rerun()
     except Exception as e:
         st.error(f"Error sharing the lab: {e}")
 
@@ -278,3 +281,39 @@ def display_generated_lab_info():
             st.markdown(f"{st.session_state.current_session}")
             st.markdown("**Selected Linux Distribution:**")
             st.markdown(f"{st.session_state.selected_distro}")
+            # Display who shared the lab if it's a public lab
+            if st.session_state.get('is_public_lab', True):
+                st.markdown("**Shared By:**")
+                st.markdown(f"{st.session_state.get('shared_by', 'Unknown')}")
+            # Check if the current session is a public lab
+            if not st.session_state.get('is_public_lab', False):
+                if st.button("Share Lab"):
+                    share_lab(st.session_state.current_session, st.session_state.selected_distro, st.session_state.generated_lab)
+        if st.session_state.get('is_public_lab', True):
+                st.markdown(f"{st.session_state.generated_lab}")
+            
+        
+                
+
+def load_public_session(session_name):
+    db = get_database()
+    public_labs_collection = db['public_labs']
+    
+    # Fetch the public lab session from the database
+    public_lab = public_labs_collection.find_one({"lab_query": session_name})
+    
+    if not public_lab:
+        st.error("Public lab session not found.")
+        return
+    
+    # Clear the history session
+    st.session_state['display_history'] = []
+    st.session_state['current_session'] = public_lab['lab_query']
+    st.session_state['selected_distro'] = public_lab.get('selected_distro', 'Unknown')
+    st.session_state['generated_lab'] = public_lab['lab_response']
+    st.session_state['is_public_lab'] = True
+    st.session_state['shared_by'] = public_lab.get('shared_by', 'Unknown')
+    
+    # Optionally, you can also initialize display history if needed
+    
+        
