@@ -86,6 +86,7 @@ def load_session(session_name, model):
     if not session:
         return model.start_chat(history=[]), []
     
+    
     gemini_messages = []
     for message in session['chat_history']:
         if message['role'] == 'user':
@@ -112,6 +113,12 @@ def get_saved_sessions():
     sessions = sessions_collection.find({"username": username}, {"session_name": 1, "last_modified": 1}).sort("last_modified", -1)
     return [session['session_name'] for session in sessions]
 
+def get_public_labs():
+    db = get_database()
+    public_labs_collection = db['public_labs']
+    public_labs = public_labs_collection.find().sort("shared_at", -1)  # Sort by 'shared_at' in descending order
+    return [lab['lab_query'] for lab in public_labs]
+
 def delete_session(session_name):
     db = get_database()
     sessions_collection = db['sessions']
@@ -121,6 +128,7 @@ def delete_session(session_name):
 def initialize_chat_session(model):
     if "chat_session" not in st.session_state:
         st.session_state.chat_session = model.start_chat(history=[])
+        st.session_state.is_public_lab = False  # Initialize is_public_lab to False
 
 def reset(model):
     st.session_state.chat_session = model.start_chat(history=[])
@@ -136,8 +144,9 @@ def manage_sessions(model):
     if st.button("Start New Session"):
         reset(model)
 
-    view_tab, delete_tab = st.tabs(["View History", "Delete History"])
+    view_tab, delete_tab, public_tab = st.tabs(["View History", "Delete History", "Public Labs"])
     saved_sessions = get_saved_sessions()
+    public_labs = get_public_labs()
 
     with view_tab:
         st.subheader("History")
@@ -148,6 +157,7 @@ def manage_sessions(model):
                 st.session_state.display_history = history
                 st.session_state.current_session = session
                 st.session_state.lab_generated = True
+                st.session_state.is_public_lab = False
                 st.rerun()
 
     with delete_tab:
@@ -157,9 +167,25 @@ def manage_sessions(model):
             with col1:
                 st.text(session)
             with col2:
-                if st.button("❌", key=f"delete_{session}"):
+                if st.button("❌", key=f"delete_{session}_{st.session_state['username']}"):
                     delete_session(session)
                     st.rerun()
+
+    with public_tab:
+        st.subheader("Public Labs")
+        for index, lab_query in enumerate(public_labs):
+            if isinstance(lab_query, str) and lab_query:
+                if st.button(lab_query, key=f"view_{lab_query}_{index}"):
+                    new_chat, history = load_session(lab_query, model)
+                    st.session_state.chat_session = new_chat
+                    st.session_state.display_history = history
+                    st.session_state.current_session = lab_query
+                    st.session_state.lab_generated = True
+                    st.session_state.is_public_lab = True
+                    st.rerun()
+            else:
+                st.error("Invalid lab query detected.")
+        
 
 def initialize_display_history():
     if "display_history" not in st.session_state:
@@ -198,35 +224,67 @@ def display_chat_history():
             st.markdown(msg["content"])
 
 def handle_user_input():
-    user_input = st.chat_input("Ask about the lab...")
-    if user_input:
-        # Display user message
-        st.chat_message("user").markdown(user_input)
-        
-        try:
-            # Use send_message to maintain conversation context
-            response = st.session_state.chat_session.send_message(user_input)
-            response_text = response.text
+    # Only show the chat input if not in public lab mode
+    if not st.session_state.get('is_public_lab', False):
+        user_input = st.chat_input("Ask about the lab...")
+        if user_input:
+            # Display user message
+            st.chat_message("user").markdown(user_input)
             
-            # Display assistant response
-            with st.chat_message("assistant"):
-                st.markdown(response_text)
-            
-            # Update display history
-            st.session_state.display_history.append({"role": "user", "content": user_input})
-            st.session_state.display_history.append({"role": "model", "content": response_text})
-            
-            # Save the updated session
-            if hasattr(st.session_state, 'current_session') and st.session_state.current_session:
-                save_session(st.session_state.current_session, st.session_state.display_history)
+            try:
+                # Use send_message to maintain conversation context
+                response = st.session_state.chat_session.send_message(user_input)
+                response_text = response.text
                 
-        except Exception as e:
-            st.error(f"Error processing your message: {e}")
+                # Display assistant response
+                with st.chat_message("assistant"):
+                    st.markdown(response_text)
+                
+                # Update display history
+                st.session_state.display_history.append({"role": "user", "content": user_input})
+                st.session_state.display_history.append({"role": "model", "content": response_text})
+                
+                # Save the updated session
+                if hasattr(st.session_state, 'current_session') and st.session_state.current_session:
+                    save_session(st.session_state.current_session, st.session_state.display_history)
+                    
+            except Exception as e:
+                st.error(f"Error processing your message: {e}")
+
+def share_lab(lab_query, selected_distro, lab_response):
+    db = get_database()
+    public_labs_collection = db['public_labs']
+    
+    # Get the current user's username
+    username = st.session_state.get('username', 'guest')  # Default to 'guest' if not logged in
+    
+    try:
+        public_labs_collection.insert_one({
+            "lab_query": lab_query,
+            "selected_distro": selected_distro,  # Save the selected distribution
+            "lab_response": lab_response,
+            "shared_at": datetime.datetime.utcnow(),
+            "shared_by": username  # Store the username of the sharer
+        })
+        st.success("Lab shared successfully!")
+    except Exception as e:
+        st.error(f"Error sharing the lab: {e}")
 
 def display_generated_lab_info():
     if st.session_state.get('lab_generated', False):
-        with st.expander("Generated Lab Information", expanded=True):  # Create a box/container for separation
+        with st.expander("Generated Lab Information", expanded=True):
             st.markdown("**Lab Query:**")
             st.markdown(f"{st.session_state.current_session}")
             st.markdown("**Selected Linux Distribution:**")
             st.markdown(f"{st.session_state.selected_distro}")
+            
+            # Only show the share button if not in public lab mode
+            if not st.session_state.get('is_public_lab', False):
+                if st.button("Share Lab"):
+                    share_lab(st.session_state.current_session, st.session_state.selected_distro, st.session_state.generated_lab)
+            else:
+                # Display who shared the lab
+                shared_by = st.session_state.get('username', 'Unknown')
+                st.markdown(f"**Shared by:** {shared_by}")
+
+
