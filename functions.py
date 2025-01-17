@@ -3,6 +3,7 @@ from pymongo import MongoClient
 import os
 from dotenv import load_dotenv
 import datetime
+import pandas as pd
 
 
 MONGODB_URI = "mongodb+srv://dbAdmin:admin1@cluster0.iwwoeb1.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0"
@@ -277,14 +278,3 @@ def display_generated_lab_info():
             st.markdown(f"{st.session_state.current_session}")
             st.markdown("**Selected Linux Distribution:**")
             st.markdown(f"{st.session_state.selected_distro}")
-            
-            # Only show the share button if not in public lab mode
-            if not st.session_state.get('is_public_lab', False):
-                if st.button("Share Lab"):
-                    share_lab(st.session_state.current_session, st.session_state.selected_distro, st.session_state.generated_lab)
-            else:
-                # Display who shared the lab
-                shared_by = st.session_state.get('username', 'Unknown')
-                st.markdown(f"**Shared by:** {shared_by}")
-
-

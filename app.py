@@ -23,6 +23,25 @@ gpt.configure(api_key=API_KEY)
 model = gpt.GenerativeModel('gemini-pro')
 
 def main():
+    st.markdown(
+        """
+        <style>
+        .header {
+            background-color: #CC0025;
+            padding: 10px;
+            text-align: center;
+            color: white;
+            font-size: 24px;
+            font-weight: bold;
+        }
+        </style>
+        <div class="header">
+            SUNY Oneonta Commands Generator
+        </div>
+        """,
+        unsafe_allow_html=True
+    )
+
     authenticator(model)
     
     # Check if the user is logged in
@@ -35,28 +54,23 @@ def main():
 
     # Main application title display
     st.title("🤖 Linux Lab Generator")
-
-    # Sidebar implementation for session management
     with st.sidebar:
         st.title("Lab Sessions")
         manage_sessions(model)
+    # Create tabs for different functionalities
+    tab1, tab2 = st.tabs(["Lab Generator", "Public Labs"])
 
-    # Initialize display history for chat messages if not present
-    initialize_display_history()
+    with tab1:
+        # Existing lab generation and chat features
+        initialize_display_history()
+        create_lab_generation_form()
+        display_generated_lab_info()
+        display_chat_history()
+        handle_user_input()
 
-    # Create form for lab generation
-    create_lab_generation_form()
-
-    # Display generated lab information if available
-    display_generated_lab_info()
-
-    # Display chat history
-    display_chat_history()
-
-    # Chat interface for follow-up questions
-    handle_user_input()
-
-
+    with tab2:
+        # Display public labs
+        display_public_labs()
 
 if __name__ == "__main__":
     main()
