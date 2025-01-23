@@ -4,6 +4,7 @@ import os
 from dotenv import load_dotenv
 import datetime
 import pandas as pd
+from topic_classifier import is_on_topic
 
 
 MONGODB_URI = "mongodb+srv://dbAdmin:admin1@cluster0.iwwoeb1.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0"
@@ -230,6 +231,13 @@ def handle_user_input():
     if not st.session_state.get('is_public_lab', False):
         user_input = st.chat_input("Ask about the lab...")
         if user_input:
+            # Check if the message is on topic
+            if st.session_state.get('current_session'):
+                generated_lab = st.session_state.get('generated_lab', '')
+                if not is_on_topic(user_input, st.session_state.current_session, generated_lab):
+                    st.warning("Your message appears to be off-topic. Please ask questions related to the current lab.")
+                    return
+            
             # Display user message
             st.chat_message("user").markdown(user_input)
             

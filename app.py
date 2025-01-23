@@ -22,6 +22,8 @@ API_KEY = os.getenv("GOOGLE_API_KEY")
 gpt.configure(api_key=API_KEY)
 model = gpt.GenerativeModel('gemini-pro')
 
+
+
 def main():
     st.markdown(
         """
@@ -65,7 +67,10 @@ def main():
     display_chat_history()
     handle_user_input()
 
-    
+
+    # st.subheader("Session State Debugging")
+    # for key, value in st.session_state.items():
+    #     st.write(f"{key}: {value}")
 
 if __name__ == "__main__":
     main()
