@@ -54,6 +54,20 @@ def main():
     # Initialize or retrieve existing chat session from Streamlit's session state
     initialize_chat_session(model)
 
+    # Create a dropdown menu for chat generation modes
+    st.sidebar.subheader("Select Chat Generation Mode")
+    chat_mode = st.sidebar.selectbox(
+        "Choose a mode:",
+        ["Prompt Engineering", "Zero-shot Context Comparison", "Vectorized Database"],
+        index=0  # Set default to "Prompt Engineering"
+    )
+
+    # Store the selected mode in session state
+    st.session_state.chat_mode = chat_mode
+
+    # Display the selected mode for debugging purposes
+    st.write("Selected Chat Generation Mode:", st.session_state.chat_mode)
+
     # Main application title display
     st.title("🤖 Linux Lab Generator")
     with st.sidebar:

@@ -234,16 +234,51 @@ def handle_user_input():
             # Check if the message is on topic
             if st.session_state.get('current_session'):
                 generated_lab = st.session_state.get('generated_lab', '')
-                if not is_on_topic(user_input, st.session_state.current_session, generated_lab):
-                    st.warning("Your message appears to be off-topic. Please ask questions related to the current lab.")
-                    return
             
             # Display user message
             st.chat_message("user").markdown(user_input)
             
             try:
-                # Use send_message to maintain conversation context
-                response = st.session_state.chat_session.send_message(user_input)
+                chat_mode = st.session_state.get('chat_mode', 'Prompt Engineering')  # Default to 'Prompt Engineering'
+                
+                # Handle response based on chat_mode
+                if chat_mode == "Prompt Engineering":
+                    prompt = (
+                        "You are a Linux Lab Generator AI designed to help users learn and troubleshoot with the generated Linux labs. Follow these guidelines:\n\n"
+                        "2. **Guide Users:**\n"
+                        "   - Assist users with their Linux labs by explaining related concepts or troubleshooting steps.\n"
+                        "   - Provide concise, clear instructions or code snippets relevant to their lab or Linux-related questions.\n\n"
+                        "3. **Enforce Topic Relevance:**\n"
+                        "   - Respond only to questions related to Linux labs, Linux administration, the current lab, the chat history or related concepts.\n"
+                        "   - If a question is off-topic, respond with the following error message:\n"
+                        "     - \"Error: This tool is specifically designed to assist with Linux labs and related Linux concepts. Please ask a question relevant to these topics.\"\n\n"
+                        "4. **Clarify User Requests:**\n"
+                        "   - If a user request is unclear or lacks detail, ask for clarification. For example:\n"
+                        "     - \"Can you provide more details about the type of Linux lab you'd like to create? For example, networking, scripting, or user management?\"\n\n"
+                        "5. **Maintain Professional Tone:**\n"
+                        "   - Always use a professional and helpful tone to guide users.\n\n"
+                        "Your primary goal is to generate Linux labs and assist with Linux-related topics efficiently while keeping the conversation focused and relevant."
+                    )
+                    
+                    # Include the generated lab and user chat history in the prompt if they exist
+                    generated_lab = st.session_state.get('generated_lab', '')
+                    chat_history = "\n".join([f"User: {msg['content']}" for msg in st.session_state.display_history if msg['role'] == 'user'])
+                    full_prompt = f"{prompt}\n\nUser Input: {user_input}\n\nCurrent Lab: {generated_lab}\n\nChat History:\n{chat_history}"
+                    response = st.session_state.chat_session.send_message(full_prompt)
+
+                elif chat_mode == "Zero-shot Context Comparison":
+                    # Use is_on_topic to check if the user input is relevant
+                    if is_on_topic(user_input, st.session_state.current_session, generated_lab):
+                        response = st.session_state.chat_session.send_message(user_input)
+                    else:
+                        st.warning("Your message appears to be off-topic for Zero-shot Context Comparison.")
+                        return
+                elif chat_mode == "Vectorized Database":
+                    # Implement specific logic for Vectorized Database
+                    response = st.session_state.chat_session.send_message(f"Vectorized: {user_input}")
+                else:
+                    response = st.session_state.chat_session.send_message(user_input)  # Fallback
+                
                 response_text = response.text
                 
                 # Display assistant response
@@ -322,6 +357,6 @@ def load_public_session(session_name):
     st.session_state['is_public_lab'] = True
     st.session_state['shared_by'] = public_lab.get('shared_by', 'Unknown')
     
-    # Optionally, you can also initialize display history if needed
+    
     
         
