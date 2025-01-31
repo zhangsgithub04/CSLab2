@@ -5,10 +5,13 @@ from dotenv import load_dotenv
 import datetime
 import pandas as pd
 from topic_classifier import is_on_topic
+import pinecone
+from sentence_transformers import SentenceTransformer
+from pinecone import Pinecone, ServerlessSpec, Index
 
 
 MONGODB_URI = "mongodb+srv://dbAdmin:admin1@cluster0.iwwoeb1.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0"
-
+pinecone_api_key = "pcsk_BUcDV_FAztsxj8Gi37yNZsouvND8Aigh8KDgJjxzHQHrCKsEYbRhi5WVRypR28EJ2Skz9"
 
 load_dotenv()
 
@@ -58,6 +61,9 @@ def save_session(session_name, chat_history):
                 "content": content
             })
     
+    # Include the generated lab in the session data
+    generated_lab = st.session_state.get('generated_lab', None)
+    
     try:
         sessions_collection.update_one(
             {"session_name": session_name, "username": username},  # Include username in the query
@@ -66,7 +72,8 @@ def save_session(session_name, chat_history):
                     "session_name": session_name,
                     "chat_history": formatted_history,
                     "last_modified": datetime.datetime.utcnow(),
-                    "username": username  # Save the username with the session
+                    "username": username,  # Save the username with the session
+                    "generated_lab": generated_lab  # Save the generated lab
                 }
             },
             upsert=True
@@ -86,8 +93,7 @@ def load_session(session_name, model):
     session = sessions_collection.find_one({"session_name": session_name, "username": username})  # Include username in the query
     
     if not session:
-        return model.start_chat(history=[]), []
-    
+        return model.start_chat(history=[]), [], None  # Return None for generated_lab if session not found
     
     gemini_messages = []
     for message in session['chat_history']:
@@ -103,7 +109,8 @@ def load_session(session_name, model):
             })
     
     chat = model.start_chat(history=gemini_messages)
-    return chat, session['chat_history']
+    generated_lab = session.get('generated_lab', None)  # Load the generated lab from the session
+    return chat, session['chat_history'], generated_lab  # Return the generated lab
 
 def get_saved_sessions():
     db = get_database()
@@ -155,12 +162,13 @@ def manage_sessions(model):
         st.subheader("History")
         for session in saved_sessions:
             if st.button(session, key=f"view_{session}"):
-                new_chat, history = load_session(session, model)
+                new_chat, history, generated_lab = load_session(session, model)
                 st.session_state.chat_session = new_chat
                 st.session_state.display_history = history
                 st.session_state.current_session = session
                 st.session_state.lab_generated = True
                 st.session_state.is_public_lab = False
+                st.session_state.generated_lab = generated_lab
                 st.rerun()
 
     with delete_tab:
@@ -206,20 +214,26 @@ def create_lab_generation_form():
                 prompt = f"Please create a linux lab manual for {selected_distro} with respect to {lab_query} using detailed commands, options, and explanations step by step."
                 lab_response = fetch_gemini_response(prompt)
                 
-                # Store in display history
+                # Store in display history without including the generated lab
                 st.session_state.generated_lab = lab_response
                 st.session_state.lab_generated = True
                 st.session_state.selected_distro = selected_distro  # Store the selected distro
-                st.session_state.display_history = [{"role": "model", "content": lab_response}]
+                st.session_state.display_history = []  # Clear display history or keep it empty
                 
                 # Save the session using display history
                 save_session(lab_query, st.session_state.display_history)
                 st.session_state.current_session = lab_query
+                username = st.session_state.get('username', 'guest')  # Default to 'guest' if not logged in
+
+                # Upsert embeddings into Pinecone after lab generation
+                texts = [lab_response]
+                embeddings = model.encode(texts)
+                for i, text in enumerate(texts):
+                    metadata = {"text": text, "creator": username}
+                    print(f"Upserting data: ID: {lab_query}, Vector: {embeddings[i]}, Metadata: {metadata}")
+                    index.upsert([(lab_query, embeddings[i], metadata)], namespace=username)  # Use lab_query as the ID
                 
                 st.rerun()
-
-            # Add Share Lab button
-            
 
 def display_chat_history():
     for msg in st.session_state.display_history:
@@ -234,14 +248,17 @@ def handle_user_input():
             # Check if the message is on topic
             if st.session_state.get('current_session'):
                 generated_lab = st.session_state.get('generated_lab', '')
+                if not generated_lab:
+                    st.error("Generated lab is not available.")
+                    return
             
             # Display user message
             st.chat_message("user").markdown(user_input)
             
             try:
-                chat_mode = st.session_state.get('chat_mode', 'Prompt Engineering')  # Default to 'Prompt Engineering'
+                chat_mode = st.session_state.get('chat_mode', 'Prompt Engineering')
                 
-                # Handle response based on chat_mode
+                # response based on chat_mode 
                 if chat_mode == "Prompt Engineering":
                     prompt = (
                         "You are a Linux Lab Generator AI designed to help users learn and troubleshoot with the generated Linux labs. Follow these guidelines:\n\n"
@@ -264,20 +281,30 @@ def handle_user_input():
                     generated_lab = st.session_state.get('generated_lab', '')
                     chat_history = "\n".join([f"User: {msg['content']}" for msg in st.session_state.display_history if msg['role'] == 'user'])
                     full_prompt = f"{prompt}\n\nUser Input: {user_input}\n\nCurrent Lab: {generated_lab}\n\nChat History:\n{chat_history}"
+                    
                     response = st.session_state.chat_session.send_message(full_prompt)
 
                 elif chat_mode == "Zero-shot Context Comparison":
                     # Use is_on_topic to check if the user input is relevant
                     if is_on_topic(user_input, st.session_state.current_session, generated_lab):
                         response = st.session_state.chat_session.send_message(user_input)
+                        if response is None:
+                            st.error("No response received from the chat session.")
                     else:
                         st.warning("Your message appears to be off-topic for Zero-shot Context Comparison.")
                         return
                 elif chat_mode == "Vectorized Database":
-                    # Implement specific logic for Vectorized Database
-                    response = st.session_state.chat_session.send_message(f"Vectorized: {user_input}")
+                    
+                    # Check if the user input is relevant
+                    if query_vectorized_db(user_input):
+                        response = st.session_state.chat_session.send_message(user_input)
+                    else:
+                        st.warning("Your message appears to be off-topic for Vectorized Database.")
+                        return
                 else:
                     response = st.session_state.chat_session.send_message(user_input)  # Fallback
+                
+                
                 
                 response_text = response.text
                 
@@ -285,7 +312,7 @@ def handle_user_input():
                 with st.chat_message("assistant"):
                     st.markdown(response_text)
                 
-                # Update display history
+                # Update display history without including the generated lab
                 st.session_state.display_history.append({"role": "user", "content": user_input})
                 st.session_state.display_history.append({"role": "model", "content": response_text})
                 
@@ -360,3 +387,65 @@ def load_public_session(session_name):
     
     
         
+
+
+pc = Pinecone(api_key="pcsk_BUcDV_FAztsxj8Gi37yNZsouvND8Aigh8KDgJjxzHQHrCKsEYbRhi5WVRypR28EJ2Skz9")
+
+# index name and embedding dimension
+index_name = "cslab"  
+dimension = 384  
+
+
+if index_name not in pc.list_indexes().names():
+    pc.create_index(
+        name=index_name,
+        dimension=dimension,
+        metric="cosine",
+        spec=ServerlessSpec(cloud="aws", region="us-east-1")
+    )
+
+# Get the host of the created index
+host = pc.describe_index(index_name).host
+
+
+index = pc.Index(index_name, host=host)
+
+
+model = SentenceTransformer('all-MiniLM-L6-v2')
+
+def query_vectorized_db(user_input):
+    """
+    Query the vectorized database to check if the user input is relevant.
+    """
+    print("query_vectorized_db called")  # Debugging 
+    print(f"Input query: {user_input}")
+    username = st.session_state.get('username', 'guest')
+    print(f"Username: {username}")
+    
+    user_embedding = model.encode(user_input)
+    print(f"Generated embedding shape: {user_embedding.shape}")
+
+   
+    results = index.query(vector=user_embedding.tolist(), top_k=3, include_metadata=True, namespace=username)
+   
+
+    matches = results.get("matches", [])
+    st.write(f"\nNumber of matches found: {len(matches)}")
+    
+    for idx, match in enumerate(matches, 1):
+        st.write(f"\nMatch #{idx}:")
+        st.write(f"- Score: {match.get('score', 0):.4f}")
+        st.write(f"- ID: {match.get('id', 'N/A')}")
+          
+
+    # Process results to determine relevance
+    threshold = 0.5
+    relevant_results = [
+        res for res in results.get("matches", [])
+        if res.get("score", 0) >= threshold
+    ]
+
+    if relevant_results:
+        return True  # Input is relevant
+    else:
+        return False  # Input is not relevant

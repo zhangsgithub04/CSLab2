@@ -80,7 +80,9 @@ def main():
     display_generated_lab_info()
     display_chat_history()
     handle_user_input()
-
+    # if 'generated_lab' in st.session_state and st.session_state['generated_lab']:
+    #     st.subheader("Generated Lab11111:")
+    #     st.markdown(st.session_state['generated_lab'])
 
     # st.subheader("Session State Debugging")
     # for key, value in st.session_state.items():
