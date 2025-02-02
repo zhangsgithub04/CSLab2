@@ -8,6 +8,9 @@ from topic_classifier import is_on_topic
 import pinecone
 from sentence_transformers import SentenceTransformer
 from pinecone import Pinecone, ServerlessSpec, Index
+import markdown
+from bs4 import BeautifulSoup
+import re
 
 
 MONGODB_URI = "mongodb+srv://dbAdmin:admin1@cluster0.iwwoeb1.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0"
@@ -225,8 +228,19 @@ def create_lab_generation_form():
                 st.session_state.current_session = lab_query
                 username = st.session_state.get('username', 'guest')  # Default to 'guest' if not logged in
 
+                html = markdown.markdown(lab_response)
+                soup = BeautifulSoup(html, 'html.parser')
+                text = soup.get_text()
+                
+                text = re.sub(r'\s+', ' ', text)  # Replace multiple spaces with single space
+                text = re.sub(r'```.*?```', '', text, flags=re.DOTALL)  # Remove code blocks
+                text = re.sub(r'`.*?`', '', text)  # Remove inline code
+                text = re.sub(r'\[.*?\]|\(.*?\)', '', text)  # Remove links
+                text = re.sub(r'#{1,6}\s.*?\n', '', text)  # Remove headers
+                text = text.strip()
+
                 # Upsert embeddings into Pinecone after lab generation
-                texts = [lab_response]
+                texts = [text]
                 embeddings = model.encode(texts)
                 for i, text in enumerate(texts):
                     metadata = {"text": text, "creator": username}
@@ -242,7 +256,7 @@ def display_chat_history():
 
 def handle_user_input():
     # Only show the chat input if not in public lab mode
-    if not st.session_state.get('is_public_lab', False):
+    if st.session_state.get('lab_generated', False) and not st.session_state.get('is_public_lab', False):
         user_input = st.chat_input("Ask about the lab...")
         if user_input:
             # Check if the message is on topic
@@ -359,8 +373,8 @@ def display_generated_lab_info():
             if not st.session_state.get('is_public_lab', False):
                 if st.button("Share Lab"):
                     share_lab(st.session_state.current_session, st.session_state.selected_distro, st.session_state.generated_lab)
-        if st.session_state.get('is_public_lab', True):
-                st.markdown(f"{st.session_state.generated_lab}")
+        
+        st.markdown(f"{st.session_state.generated_lab}")
             
         
                 
