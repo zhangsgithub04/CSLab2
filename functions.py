@@ -12,6 +12,13 @@ import markdown
 from bs4 import BeautifulSoup
 import re
 
+#PDF gen
+from reportlab.lib.pagesizes import letter
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, ListFlowable, ListItem
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib import colors
+from io import BytesIO
+
 
 MONGODB_URI = "mongodb+srv://dbAdmin:admin1@cluster0.iwwoeb1.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0"
 pinecone_api_key = "pcsk_BUcDV_FAztsxj8Gi37yNZsouvND8Aigh8KDgJjxzHQHrCKsEYbRhi5WVRypR28EJ2Skz9"
@@ -360,6 +367,7 @@ def share_lab(lab_query, selected_distro, lab_response):
 
 def display_generated_lab_info():
     if st.session_state.get('lab_generated', False):
+        pdf_buffer = generate_pdf(st.session_state.generated_lab)
         with st.expander("Generated Lab Information", expanded=True):
             st.markdown("**Lab Query:**")
             st.markdown(f"{st.session_state.current_session}")
@@ -373,6 +381,14 @@ def display_generated_lab_info():
             if not st.session_state.get('is_public_lab', False):
                 if st.button("Share Lab"):
                     share_lab(st.session_state.current_session, st.session_state.selected_distro, st.session_state.generated_lab)
+                
+                st.download_button(
+                    label="Click here to download PDF",
+                    data=pdf_buffer,
+                    file_name=f"{st.session_state.current_session}.pdf",
+                    mime="application/pdf"
+                )
+                    
         
         st.markdown(f"{st.session_state.generated_lab}")
             
@@ -463,3 +479,69 @@ def query_vectorized_db(user_input):
         return True  # Input is relevant
     else:
         return False  # Input is not relevant
+
+def generate_pdf(markdown_text): #Turn Generated_lab into PDF, with reportlab library
+
+    buffer = BytesIO() #memory buffer to store pdf file
+    doc = SimpleDocTemplate(buffer, pagesize=letter) #create the pdf
+    styles = getSampleStyleSheet() #load styling for pdf
+
+
+    #Custom styling
+    
+    styles.add(ParagraphStyle(name="Header1", fontSize=18, spaceAfter=10, textColor=colors.black, bold=True))
+    styles.add(ParagraphStyle(name="Header2", fontSize=16, spaceAfter=8, textColor=colors.darkgray, bold=True))
+    styles.add(ParagraphStyle(name="Bold", fontSize=12, spaceAfter=4, textColor=colors.black, bold=True))
+
+
+
+    content = []
+
+    for line in markdown_text.split("\n"):  # Process each line
+        line = line.strip()
+        if not line:
+            continue  # Skip empty lines
+
+        # Headers
+        if line.startswith("# "):  # Markdown H1
+            content.append(Paragraph(line[2:], styles["Header1"]))
+        elif line.startswith("## "):  # Markdown H2
+            content.append(Paragraph(line[3:], styles["Header2"]))
+
+        # Bold and Italics
+        elif "**" in line:  # Markdown bold
+            line = re.sub(r"\*\*(.*?)\*\*", r"<b>\1</b>", line)
+            content.append(Paragraph(line, styles["Bold"]))
+        elif "_" in line:  # Markdown italics
+            line = re.sub(r"_(.*?)_", r"<i>\1</i>", line)
+            content.append(Paragraph(line, styles["Normal"]))
+
+        # Inline Code
+        elif "`" in line:
+            line = re.sub(r"`(.*?)`", r"<font face='Courier'><b>\1</b></font>", line)
+            content.append(Paragraph(line, styles["Normal"]))
+
+        # Unordered Lists
+        elif line.startswith("- "):
+            bullet_list = ListFlowable(
+                [ListItem(Paragraph(line[2:], styles["Normal"]))],
+                bulletType="bullet",
+            )
+            content.append(bullet_list)
+
+        # Numbered Lists
+        elif re.match(r"\d+\.", line):  # Matches "1. Item"
+            numbered_list = ListFlowable(
+                [ListItem(Paragraph(line[3:], styles["Normal"]))],
+                bulletType="1",
+            )
+            content.append(numbered_list)
+
+        else:
+            content.append(Paragraph(line, styles["Normal"]))
+
+        content.append(Spacer(1, 8))  # Add spacing
+        
+    doc.build(content)
+    buffer.seek(0)
+    return buffer
