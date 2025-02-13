@@ -11,6 +11,7 @@ from pinecone import Pinecone, ServerlessSpec, Index
 import markdown
 from bs4 import BeautifulSoup
 import re
+import pdfplumber
 
 #PDF gen
 from reportlab.lib.pagesizes import letter
@@ -545,3 +546,52 @@ def generate_pdf(markdown_text): #Turn Generated_lab into PDF, with reportlab li
     doc.build(content)
     buffer.seek(0)
     return buffer
+
+def upload_and_process_file():
+    uploaded_file = st.file_uploader("Upload a PDF or text file", type=["pdf", "txt"])
+    
+    if uploaded_file is not None:
+        # Read the content based on file type
+        if uploaded_file.type == "application/pdf":
+            with pdfplumber.open(uploaded_file) as pdf:
+                text = ""
+                for page in pdf.pages:
+                    text += page.extract_text() + "\n"
+        elif uploaded_file.type == "text/plain":
+            text = uploaded_file.read().decode("utf-8")
+        
+        # Clean the text
+        cleaned_text = clean_text(text)
+        
+        # Display cleaned text to the user
+        st.write("Cleaned Text:")
+        st.write(cleaned_text)
+        
+        # Upsert embeddings into Pinecone using SentenceTransformer
+        embeddings = model.encode([cleaned_text])
+        
+        # Debugging: Print the generated vector
+        print(f"Generated vector for '{uploaded_file.name}': {embeddings[0]}")
+        print(cleaned_text)
+        
+        username = st.session_state.get('username', 'guest')
+        # Include cleaned_text in the metadata
+        index.upsert([(uploaded_file.name, embeddings[0].tolist(), {"creator": username, "text": cleaned_text})], namespace=username)
+        
+        # Debugging: Print the uploaded vector
+        print(f"Uploaded vector for '{uploaded_file.name}' to Pinecone.")
+
+def clean_text(text):
+    # Remove extra spaces and newlines
+    text = re.sub(r'\s+', ' ', text)
+    return text.strip()
+
+def delete_all_data_from_vector_db():
+    """
+    Deletes all data from the vector database.
+    """
+    try:
+        index.delete(delete_all=True, namespace=st.session_state.get('username', 'guest'))  # Use the current user's namespace
+        st.success("All data in the vector database has been deleted successfully.")
+    except Exception as e:
+        st.error(f"Error deleting data from the vector database: {e}")

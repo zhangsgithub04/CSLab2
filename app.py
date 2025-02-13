@@ -54,39 +54,44 @@ def main():
     # Initialize or retrieve existing chat session from Streamlit's session state
     initialize_chat_session(model)
 
-    # Create a dropdown menu for chat generation modes
-    st.sidebar.subheader("Select Chat Generation Mode")
-    chat_mode = st.sidebar.selectbox(
-        "Choose a mode:",
-        ["Prompt Engineering", "Zero-shot Context Comparison", "Vectorized Database"],
-        index=0  # Set default to "Prompt Engineering"
-    )
+    # Create tabs for selecting between Lab Generator and Upload Labs
+    tab1, tab2 = st.tabs(["Lab Generator", "Upload Labs"])
 
-    # Store the selected mode in session state
-    st.session_state.chat_mode = chat_mode
+    with tab1:
+        # Lab Generator functionality
+        st.sidebar.subheader("Select Chat Generation Mode")
+        chat_mode = st.sidebar.selectbox(
+            "Choose a mode:",
+            ["Prompt Engineering", "Zero-shot Context Comparison", "Vectorized Database"],
+            index=0  # Set default to "Prompt Engineering"
+        )
 
-    # Display the selected mode for debugging purposes
-    st.write("Selected Chat Generation Mode:", st.session_state.chat_mode)
+        # Store the selected mode in session state
+        st.session_state.chat_mode = chat_mode
 
-    # Main application title display
-    st.title("🤖 Linux Lab Generator")
-    with st.sidebar:
-        st.title("Lab Sessions")
-        manage_sessions(model)
-    # Create tabs for different functionalities
 
-    initialize_display_history()
-    create_lab_generation_form()
-    display_generated_lab_info()
-    display_chat_history()
-    handle_user_input()
-    # if 'generated_lab' in st.session_state and st.session_state['generated_lab']:
-    #     st.subheader("Generated Lab11111:")
-    #     st.markdown(st.session_state['generated_lab'])
+        # Main application title display
+        st.title("🤖 Linux Lab Generator")
+        with st.sidebar:
+            st.title("Lab Sessions")
+            manage_sessions(model)
 
-    # st.subheader("Session State Debugging")
-    # for key, value in st.session_state.items():
-    #     st.write(f"{key}: {value}")
+        # Create tabs for different functionalities
+        initialize_display_history()
+        create_lab_generation_form()
+        display_generated_lab_info()
+        display_chat_history()
+        handle_user_input()
+
+    with tab2:
+        # Upload Labs functionality
+        st.title("Upload Labs")
+        st.write("Here you can upload your existing lab files.")
+        
+        # Call the upload and process function
+        upload_and_process_file()
+        if st.button("Delete All Data from Vector Database"):
+            delete_all_data_from_vector_db()
 
 if __name__ == "__main__":
     main()
