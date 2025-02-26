@@ -20,7 +20,7 @@ API_KEY = os.getenv("GOOGLE_API_KEY")
 
 # Initialize Google's Gemini-Pro AI model with API key
 gpt.configure(api_key=API_KEY)
-model = gpt.GenerativeModel('gemini-pro')
+model = gpt.GenerativeModel('gemini-1.5-pro-latest')
 
 
 
